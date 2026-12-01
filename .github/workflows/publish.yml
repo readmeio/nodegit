@@ -16,6 +16,10 @@ jobs:
         node: [22, 24, 26]
         os:
           # https://github.com/actions/runner-images#available-images
+          # darwin arm64 prebuild stays on macos-26. Building on xcode-27
+          # (macOS 27) would use the macOS 27 SDK and can raise the minimum
+          # OS the published binary requires. A macos-26 binary still runs
+          # on macOS 27. tests.yml covers xcode-27.
           - name: darwin
             host: macos-26 #arm64
 
