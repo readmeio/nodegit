@@ -44,8 +44,9 @@ return NodeGit.Clone(url, clonePath, cloneOpts)
   return loopingCheckoutHead(clonePath, repository, 10);
 }).then(function() {
   assert.strictEqual(applyCallbackResult, 0);
-  // Tracked objects must work too when the Garbage Collector is triggered
-  garbageCollect();
+  // Tracked objects must work too when the Garbage Collector is triggered.
+  // Cap the collections so a worker cannot loop in gc until the suite timeout.
+  garbageCollect(5);
 
   // Count total of objects left after being created/destroyed
   const freeingCount =
