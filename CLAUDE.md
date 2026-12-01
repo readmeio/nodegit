@@ -101,7 +101,7 @@ Tests are located in:
 ## CI/CD
 
 GitHub Actions workflows:
-- **tests.yml**: Runs tests on Ubuntu 22.04 and macOS-26 across Node 22, 24, and 26
+- **tests.yml**: Runs tests on Ubuntu 22.04, macOS 26, macOS 27 (`xcode-27`), and the macOS 15 Intel runner across Node 22, 24, and 26
 - **publish.yml**: Handles package publishing
 
 ## Architecture

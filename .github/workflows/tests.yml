@@ -69,7 +69,8 @@ jobs:
     strategy:
       matrix:
         node-version: [22, 24, 26]
-        runner: ["macos-26", "macos-15-intel"]
+        # xcode-27 is the macOS 27 arm64 image. There is no macos-27 label.
+        runner: ["macos-26", "xcode-27", "macos-15-intel"]
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v5

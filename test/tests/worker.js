@@ -111,6 +111,14 @@ if (Worker) {
         return;
       }
       let testOk;
+      let settled = false;
+      function finish(err) {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        done(err);
+      }
       const workerPath = local("../utils/worker_context_aware.js");
       const worker = new Worker(workerPath, {
         workerData: {
@@ -119,6 +127,9 @@ if (Worker) {
         }
       });
       worker.on("message", (message) => {
+        if (settled) {
+          return;
+        }
         switch (message) {
           case "numbersMatch":
             testOk = true;
@@ -129,17 +140,17 @@ if (Worker) {
             worker.terminate();
             break;
           case "failure":
-            assert.fail();
+            finish(new Error("worker reported failure"));
             break;
         }
       });
-      worker.on("error", () => assert.fail());
+      worker.on("error", () => finish(new Error("worker error")));
       worker.on("exit", (code) => {
         if (code === 1 && testOk === true) {
-          done();
+          finish();
         }
         else {
-          assert.fail();
+          finish(new Error("worker exited with code " + code));
         }
       });
     });
@@ -188,6 +199,14 @@ if (Worker) {
         return;
       }
       let testOk;
+      let settled = false;
+      function finish(err) {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        done(err);
+      }
       const workerPath = local("../utils/worker_context_aware_checkout.js");
       const worker = new Worker(workerPath, {
         workerData: {
@@ -196,6 +215,9 @@ if (Worker) {
         }
       });
       worker.on("message", (message) => {
+        if (settled) {
+          return;
+        }
         switch (message) {
           case "numbersMatch":
             testOk = true;
@@ -206,17 +228,17 @@ if (Worker) {
             worker.terminate();
             break;
           case "failure":
-            assert.fail();
+            finish(new Error("worker reported failure"));
             break;
         }
       });
-      worker.on("error", () => assert.fail());
+      worker.on("error", () => finish(new Error("worker error")));
       worker.on("exit", (code) => {
         if (code === 1 && testOk === true) {
-          done();
+          finish();
         }
         else {
-          assert.fail();
+          finish(new Error("worker exited with code " + code));
         }
       });
     });
