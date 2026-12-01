@@ -9,8 +9,6 @@
     "electron_openssl_static%": "<!(node -p \"process.platform !== 'linux' || process.env.NODEGIT_OPENSSL_STATIC_LINK === '1' ? 1 : 0\")",
     "cxx_version%": "<!(node ./utils/defaultCxxStandard.js \"<(target)\" \"<(node_root_dir)\")",
     "has_cxxflags%": "<!(node -p \"process.env.CXXFLAGS ? 1 : 0\")",
-    # 10.11 on SDKs that still accept it. Xcode 27's libc++ does not support
-    # a deployment target below macOS 11.
     "macOS_deployment_target": "<!(node ./utils/macOSDeploymentTarget.js)",
     # https://github.com/nodejs/node-gyp/issues/2673
     'openssl_fips': '',
