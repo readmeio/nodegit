@@ -106,6 +106,10 @@ describe("Clone", function() {
   it("can clone twice with https using same config object", function() {
     var test = this;
     var url = "https://github.com/nodegit/test.git";
+    // Keep this attempt's directory. A retry replaces clonePath while the
+    // first clone can still be finishing, and this chain removes that path
+    // before cloning into it again.
+    var dest = clonePath;
     var progressCount = 0;
     var opts = {
       fetchOpts: {
@@ -117,15 +121,15 @@ describe("Clone", function() {
       }
     };
 
-    return Clone(url, clonePath, opts)
+    return Clone(url, dest, opts)
       .then(function(repo) {
         assert.ok(repo instanceof Repository);
         assert.notEqual(progressCount, 0);
-        return fse.remove(clonePath);
+        return fse.remove(dest);
       })
       .then(function() {
         progressCount = 0;
-        return Clone(url, clonePath, opts);
+        return Clone(url, dest, opts);
       })
       .then(function(repo) {
         assert.ok(repo instanceof Repository);
@@ -267,6 +271,7 @@ describe("Clone", function() {
       var old_pageant = local("../../vendor/pageant_sha1.exe");
       var privateKey = local("../../vendor/private.ppk");
       var test = this;
+      var dest = clonePath;
       var url = "git@github.com:nodegit/test.git";
       var opts = {
         fetchOpts: {
@@ -296,7 +301,7 @@ describe("Clone", function() {
       }
 
       try {
-        const repo = await Clone(url, clonePath, opts);
+        const repo = await Clone(url, dest, opts);
         test.repository = repo;
       } catch(e) {
         return assert.fail("Clone error: " + e.message);
