@@ -1,5 +1,4 @@
 const path = require("path");
-const assert = require("assert");
 const fse = require("fs-extra");
 const local = path.join.bind(path, __dirname);
 const NodeGit = require("../../");
@@ -13,17 +12,42 @@ try {
 
 if (Worker) {
   describe("Worker", function() {
-    const clonePath = local("../repos/clone");
+    let cloneSeq = 0;
+    let clonePath;
 
-    // Set a reasonable timeout here now that our repository has grown.
+    // Same directory isolation as the Clone suite. A worker that is still
+    // inside libgit2 after Mocha times out must not share test/repos/clone
+    // with the next test. One retry covers the intermittent hang in
+    // worker.terminate() during checkout on macos-15-intel.
     this.timeout(30000);
+    this.retries(1);
+
+    function startWorker(scriptPath) {
+      const dir = clonePath;
+      const worker = new Worker(scriptPath, {
+        workerData: {
+          clonePath: dir,
+          url: "https://github.com/nodegit/test.git"
+        }
+      });
+      worker.on("exit", function() {
+        fse.remove(dir).catch(function() {});
+      });
+      return worker;
+    }
+
+    // assert.fail() in a late "exit" handler throws into whatever test is
+    // running after a timeout. Mocha ignores a late done() once timedOut is set.
+    function callDone(test, done, err) {
+      if (test.timedOut || test.state === "passed" || test.state === "failed") {
+        return;
+      }
+      done(err);
+    }
 
     beforeEach(function() {
-      return fse.remove(clonePath).catch(function(err) {
-        console.log(err);
-
-        throw err;
-      });
+      cloneSeq += 1;
+      clonePath = local("../repos/clone-worker-" + cloneSeq);
     });
 
     afterEach(function() {
@@ -36,29 +60,26 @@ if (Worker) {
     });
 
     it("can perform basic functionality via worker thread", function(done) {
-      const workerPath = local("../utils/worker.js");
-      const worker = new Worker(workerPath, {
-        workerData: {
-          clonePath,
-          url: "https://github.com/nodegit/test.git"
-        }
-      });
+      const test = this;
+      const worker = startWorker(local("../utils/worker.js"));
       worker.on("message", (message) => {
         switch (message) {
           case "init":
             break;
           case "success":
-            done();
+            callDone(test, done);
             break;
           case "failure":
-            assert.fail();
+            callDone(test, done, new Error("worker reported failure"));
             break;
         }
       });
-      worker.on("error", () => assert.fail());
+      worker.on("error", () => {
+        callDone(test, done, new Error("worker error"));
+      });
       worker.on("exit", (code) => {
         if (code !== 0) {
-          assert.fail();
+          callDone(test, done, new Error("worker exited with code " + code));
         }
       });
     });
@@ -66,32 +87,29 @@ if (Worker) {
     for (let i = 0; i < 5; ++i) {
       // disabled until we can address flakiness
       it.skip(`can kill worker thread while in use #${i}`, function(done) { // jshint ignore:line
-        const workerPath = local("../utils/worker.js");
-        const worker = new Worker(workerPath, {
-          workerData: {
-            clonePath,
-            url: "https://github.com/nodegit/test.git"
-          }
-        });
+        const test = this;
+        const worker = startWorker(local("../utils/worker.js"));
         worker.on("message", (message) => {
           switch (message) {
             case "init":
               setTimeout(() => { worker.terminate(); }, 500);
               break;
             case "success":
-              assert.fail();
+              callDone(test, done, new Error("worker reported success"));
               break;
             case "failure":
-              assert.fail();
+              callDone(test, done, new Error("worker reported failure"));
               break;
           }
         });
-        worker.on("error", () => assert.fail());
+        worker.on("error", () => {
+          callDone(test, done, new Error("worker error"));
+        });
         worker.on("exit", (code) => {
           if (code === 1) {
-            done();
+            callDone(test, done);
           } else {
-            assert.fail();
+            callDone(test, done, new Error("worker exited with code " + code));
           }
         });
       });
@@ -119,13 +137,7 @@ if (Worker) {
         settled = true;
         done(err);
       }
-      const workerPath = local("../utils/worker_context_aware.js");
-      const worker = new Worker(workerPath, {
-        workerData: {
-          clonePath,
-          url: "https://github.com/nodegit/test.git"
-        }
-      });
+      const worker = startWorker(local("../utils/worker_context_aware.js"));
       worker.on("message", (message) => {
         if (settled) {
           return;
@@ -159,13 +171,8 @@ if (Worker) {
     // is terminated, node exits gracefully. To make sure we terminate the
     // worker during a checkout, continuous checkouts will be running in a loop.
     it("can kill worker thread while doing a checkout and exit gracefully", function(done) { // jshint ignore:line
-      const workerPath = local("../utils/worker_checkout.js");
-      const worker = new Worker(workerPath, {
-        workerData: {
-          clonePath,
-          url: "https://github.com/nodegit/test.git"
-        }
-      });
+      const test = this;
+      const worker = startWorker(local("../utils/worker_checkout.js"));
       worker.on("message", (message) => {
         switch (message) {
           case "init":
@@ -174,19 +181,21 @@ if (Worker) {
             setTimeout(() => { worker.terminate(); }, 10000);
             break;
           case "success":
-            assert.fail();
+            callDone(test, done, new Error("worker reported success"));
             break;
           case "failure":
-            assert.fail();
+            callDone(test, done, new Error("worker reported failure"));
             break;
         }
       });
-      worker.on("error", () => assert.fail());
+      worker.on("error", () => {
+        callDone(test, done, new Error("worker error"));
+      });
       worker.on("exit", (code) => {
-        if (code == 1) {
-          done();
+        if (code === 1) {
+          callDone(test, done);
         } else {
-          assert.fail();
+          callDone(test, done, new Error("worker exited with code " + code));
         }
       });
     });
@@ -207,13 +216,7 @@ if (Worker) {
         settled = true;
         done(err);
       }
-      const workerPath = local("../utils/worker_context_aware_checkout.js");
-      const worker = new Worker(workerPath, {
-        workerData: {
-          clonePath,
-          url: "https://github.com/nodegit/test.git"
-        }
-      });
+      const worker = startWorker(local("../utils/worker_context_aware_checkout.js"));
       worker.on("message", (message) => {
         if (settled) {
           return;

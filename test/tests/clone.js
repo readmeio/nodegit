@@ -31,26 +31,49 @@ describe("Clone", function() {
   var Repository = NodeGit.Repository;
   var Clone = NodeGit.Clone;
 
-  var clonePath = local("../repos/clone");
-  var longClonePath = generatePathWithLength(clonePath, 600);
+  var clonePath;
+  var longClonePath;
+  var cloneSeq = 0;
 
   var sshPublicKeyPath = local("../id_rsa.pub");
   var sshPrivateKeyPath = local("../id_rsa");
   var sshEncryptedPublicKeyPath = local("../encrypted_rsa.pub");
   var sshEncryptedPrivateKeyPath = local("../encrypted_rsa");
 
-  // Set a reasonable timeout here now that our repository has grown.
-  this.timeout(30000);
+  // macos-15-intel has stalled a fetch of nodegit/test past 30s while libgit2
+  // was still writing the pack. Mocha does not cancel that clone on timeout.
+  // Each attempt uses its own directory, removed only after that clone
+  // settles, so a timed-out attempt cannot make the next test fail with
+  // ENOENT while creating a pack lock file. One retry covers a stalled fetch.
+  this.timeout(60000);
+  this.retries(1);
 
   beforeEach(function() {
-    return fse.remove(clonePath)
-      .then(function() {
-        return fse.remove(longClonePath);
-      })
-      .catch(function(err) {
-        console.log(err);
-        throw err;
-      });
+    cloneSeq += 1;
+    clonePath = local("../repos/clone-" + cloneSeq);
+    longClonePath = generatePathWithLength(clonePath, 600);
+
+    var test = this.currentTest;
+    if (test.fn._clonePathWrapped) {
+      return;
+    }
+
+    var original = test.fn;
+    var wrapped = function() {
+      var dir = clonePath;
+      var longDir = longClonePath;
+      var result = original.apply(this, arguments);
+      if (result && typeof result.then === "function") {
+        result.then(function() {
+          return Promise.all([fse.remove(dir), fse.remove(longDir)]);
+        }, function() {
+          return Promise.all([fse.remove(dir), fse.remove(longDir)]);
+        }).catch(function() {});
+      }
+      return result;
+    };
+    wrapped._clonePathWrapped = true;
+    test.fn = wrapped;
   });
 
   it.skip("can clone with http", function() {
@@ -83,6 +106,10 @@ describe("Clone", function() {
   it("can clone twice with https using same config object", function() {
     var test = this;
     var url = "https://github.com/nodegit/test.git";
+    // Keep this attempt's directory. A retry replaces clonePath while the
+    // first clone can still be finishing, and this chain removes that path
+    // before cloning into it again.
+    var dest = clonePath;
     var progressCount = 0;
     var opts = {
       fetchOpts: {
@@ -94,15 +121,15 @@ describe("Clone", function() {
       }
     };
 
-    return Clone(url, clonePath, opts)
+    return Clone(url, dest, opts)
       .then(function(repo) {
         assert.ok(repo instanceof Repository);
         assert.notEqual(progressCount, 0);
-        return fse.remove(clonePath);
+        return fse.remove(dest);
       })
       .then(function() {
         progressCount = 0;
-        return Clone(url, clonePath, opts);
+        return Clone(url, dest, opts);
       })
       .then(function(repo) {
         assert.ok(repo instanceof Repository);
@@ -244,6 +271,7 @@ describe("Clone", function() {
       var old_pageant = local("../../vendor/pageant_sha1.exe");
       var privateKey = local("../../vendor/private.ppk");
       var test = this;
+      var dest = clonePath;
       var url = "git@github.com:nodegit/test.git";
       var opts = {
         fetchOpts: {
@@ -273,7 +301,7 @@ describe("Clone", function() {
       }
 
       try {
-        const repo = await Clone(url, clonePath, opts);
+        const repo = await Clone(url, dest, opts);
         test.repository = repo;
       } catch(e) {
         return assert.fail("Clone error: " + e.message);
